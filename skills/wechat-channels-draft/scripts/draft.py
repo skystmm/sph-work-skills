@@ -11,6 +11,7 @@ import sys
 import time
 
 from PIL import Image
+from draft_runtime import configure_output, reference_hashes
 from transfer import attach, browser, evaluate, VIDEO_SEL, VIDEO_CHECK, COVER_SEL, COVER_CHECK
 
 CREATE='https://channels.weixin.qq.com/platform/post/create'
@@ -51,13 +52,13 @@ def plan(a):
     root = a.project.resolve(strict=True)
     cfg = root/'本期配置.json'
     meta = json.loads(cfg.read_text(encoding='utf-8-sig')) if cfg.exists() else {}
-    refs = meta.get('sha256',{}).copy()
+    refs = reference_hashes(meta)
     cfg = meta.get('channels',{})
     manifest = root/'视频号发布'/'素材清单.json'
     if manifest.exists():
         more = json.loads(manifest.read_text(encoding='utf-8-sig'))
         cfg = more['channels']
-        for name,sha in more.get('sha256',{}).items():
+        for name,sha in reference_hashes(more).items():
             check(refs.get(name,sha)==sha,'工程与视频号素材清单校验值冲突')
             refs[name]=sha
     paths, hashes, missing = {}, {}, []
@@ -72,7 +73,7 @@ def plan(a):
         p = (root/name).resolve(strict=True)
         check(p.is_relative_to(root) and p.is_file() and p.stat().st_size>0, key+' 文件异常')
         paths[key], hashes[key] = p, digest(p)
-        reference = refs.get(p.relative_to(root).as_posix())
+        reference = refs.get(p.relative_to(root))
         if reference:
             check(reference==hashes[key], key+' 与定稿校验值不同')
         else:
@@ -134,7 +135,7 @@ def live(args,root,paths,hashes,data):
         record=dict(phase='opening',session='wx-video-'+secrets.token_hex(7),hashes=hashes,ai=data['ai'])
     else:
         check(state.is_file(),'未找到本期状态，请检查目录和视频')
-        record=json.loads(state.read_text())
+        record=json.loads(state.read_text(encoding='utf-8'))
         check(record['hashes']==hashes and record['ai']==data['ai'],'定稿或声明已改变，停止操作')
     sid=record['session']
     review=sid+'-check'
@@ -145,7 +146,7 @@ def live(args,root,paths,hashes,data):
         record['phase']=new
         folder.mkdir(mode=0o700,parents=True,exist_ok=True)
         dest=state if first else state.with_suffix('.'+secrets.token_hex(6))
-        with dest.open('x') as out:
+        with dest.open('x', encoding='utf-8') as out:
             json.dump(record,out)
         if not first:
             dest.replace(state)
@@ -203,7 +204,7 @@ def live(args,root,paths,hashes,data):
         check(ui(sid).get('blank'),'编辑页非空或已变化')
         ui(sid,'hide')
         until(sid,lambda s:s['hidden'] and s['blank'])
-        with state.with_suffix('.attempt').open('x') as lock:
+        with state.with_suffix('.attempt').open('x', encoding='utf-8') as lock:
             lock.write(sid)
         mark('uploading')
         attach(sid,paths['video'],'video',hashes['video'],VIDEO_SEL,VIDEO_CHECK)
@@ -258,6 +259,7 @@ def live(args,root,paths,hashes,data):
 
 
 if __name__=='__main__':
+    configure_output()
     try:
         a=options()
         result=plan(a)

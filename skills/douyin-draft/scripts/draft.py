@@ -4,7 +4,6 @@ import argparse
 import base64
 import hashlib
 import json
-import mimetypes
 from pathlib import Path
 import re
 import secrets
@@ -13,6 +12,7 @@ import sys
 import time
 
 from PIL import Image
+from draft_runtime import configure_output, reference_hashes, CHUNK_SIZE, mime_type, run_opencli
 
 URL = 'https://creator.douyin.com/creator-micro/content/upload'
 PAGE = Path(__file__).with_name('page.js').read_text(encoding='utf-8')
@@ -65,14 +65,14 @@ def plan(a):
         require(path.is_relative_to(root) and path.is_file() and path.stat().st_size, key+' 文件不在工程内或为空')
         rel = path.relative_to(root).as_posix()
         paths[key], hashes[key] = path, digest(path)
-        expected = cfg.get('sha256', {}).get(rel)
+        expected = reference_hashes(cfg).get(Path(rel))
         if expected:
             require(hashes[key]==expected, key+' 与配置校验值不符')
         else:
             unchecked.append(key)
         if key in ('portrait','landscape'):
             with Image.open(path) as img:
-                require(img.format in ('JPEG','PNG') and img.format=={'image/png':'PNG','image/jpeg':'JPEG'}.get(mimetypes.guess_type(path)[0]), '封面请用扩展名一致的 PNG/JPEG')
+                require(img.format in ('JPEG','PNG') and img.format=={'image/png':'PNG','image/jpeg':'JPEG'}.get(mime_type(path)), '封面请用扩展名一致的 PNG/JPEG')
                 require(img.getexif().get(274,1)==1, '请先确认并处理封面 EXIF 旋转')
                 sizes[key] = img.size
                 require(abs(img.width/img.height - (0.75 if key=='portrait' else 4/3))<0.005, key+' 比例不符')
@@ -98,7 +98,7 @@ def plan(a):
 
 def cli(*args):
     try:
-        r = subprocess.run(['opencli',*args],capture_output=True,timeout=55)
+        r = run_opencli(args, timeout=55)
         msg = json.loads(r.stdout)
     except (subprocess.TimeoutExpired, json.JSONDecodeError):
         raise ValueError('OpenCLI 超时或响应不完整，请先核对现场，勿重复上传') from None
@@ -126,7 +126,7 @@ def live(a, root,paths,hashes,sizes,seconds,copy):
         record={'id':secrets.token_hex(8),'hashes':hashes,'ai':ai,'phase':'opening'}
     else:
         require(state.exists(),'找不到本次操作记录，请核对工程和定稿')
-        record=json.loads(state.read_text())
+        record=json.loads(state.read_text(encoding='utf-8'))
         require(record['hashes']==hashes and record['ai']==ai,'素材或声明变了，停止修改')
     session='dy-draft-'+record['id']
     emit(session=session,phase=record['phase'])
@@ -135,11 +135,11 @@ def live(a, root,paths,hashes,sizes,seconds,copy):
         record['phase']=phase
         if new:
             folder.mkdir(mode=0o700,parents=True,exist_ok=True)
-            with state.open('x') as out:
+            with state.open('x', encoding='utf-8') as out:
                 json.dump(record,out)
         else:
             tmp=state.with_suffix('.'+secrets.token_hex(5))
-            with tmp.open('x') as out:
+            with tmp.open('x', encoding='utf-8') as out:
                 json.dump(record,out)
             tmp.replace(state)
         emit(phase=phase)
@@ -168,14 +168,14 @@ def live(a, root,paths,hashes,sizes,seconds,copy):
     def attach(key):
         path=paths[key]
         require(path.stat().st_size<=256*1024*1024,'分块传输的内存预算为 256 MiB，请使用网页原生文件选择')
-        chunk=420000 if sys.platform=='darwin' else 72000
+        chunk=CHUNK_SIZE
         with path.open('rb') as fd:
             n=0
             while data:=fd.read(chunk):
                 count=page('part',kind=key,n=n,data=base64.b64encode(data).decode('ascii'))
                 require(count==n+1,'分块未确认，请勿重复提交')
                 n+=1
-        require(page('attach',kind=key,sha=hashes[key],mime=mimetypes.guess_type(path)[0],
+        require(page('attach',kind=key,sha=hashes[key],mime=mime_type(path),
                      ext=path.suffix[1:].lower()) is True,'文件未附加')
 
     action=a.action
@@ -194,7 +194,7 @@ def live(a, root,paths,hashes,sizes,seconds,copy):
         require(record['phase']=='empty','已有上传记录，请先核对 status')
         require(page('inspect').get('empty'),'页面有变化，未开始上传')
         # Reserve the attempt atomically before any file bytes leave the computer.
-        with state.with_suffix('.attempt').open('x') as lock:
+        with state.with_suffix('.attempt').open('x', encoding='utf-8') as lock:
             lock.write(session)
         mark('uploading')
         attach('video')
@@ -259,6 +259,7 @@ def main():
 
 
 if __name__=='__main__':
+    configure_output()
     try:
         main()
     except (OSError,ValueError,KeyError,subprocess.TimeoutExpired) as error:

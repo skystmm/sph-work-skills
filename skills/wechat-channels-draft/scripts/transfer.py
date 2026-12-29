@@ -1,9 +1,10 @@
-import base64, hashlib, json, mimetypes, subprocess, sys, secrets
+import base64, hashlib, json, subprocess, secrets
+from draft_runtime import CHUNK_SIZE, mime_type, run_opencli
 from pathlib import Path
 
 def browser(session, action, *args):
     try:
-        r=subprocess.run(['opencli','browser','--session',session,action,*args],capture_output=True,timeout=60)
+        r=run_opencli(['browser','--session',session,action,*args], timeout=60)
         msg=json.loads(r.stdout)
     except (subprocess.TimeoutExpired, ValueError):
         raise ValueError('OpenCLI 响应异常，请检查当前会话，勿重复上传') from None
@@ -20,7 +21,7 @@ def evaluate(session, code):
 
 def attach(session,path,kind,sha,selector,check):
     path=Path(path)
-    size=420000 if sys.platform=='darwin' else 72000
+    size=CHUNK_SIZE
     if path.stat().st_size>256*1024*1024: raise ValueError('文件超出脚本内存预算')
     key='window.__draft'+secrets.token_hex(8)
     guard="const inputs=root.querySelectorAll("+json.dumps(selector)+");const el=inputs[0];if(inputs.length!==1||el.type!=='file'||!("+check+")){delete "+key+";return {error:'请核对文件入口或页面状态'}};"
@@ -31,7 +32,7 @@ def attach(session,path,kind,sha,selector,check):
             code=guard+(key+'=[];' if n==0 else '')+f"if({key}?.length!=={n})return -1;return {key}.push(Uint8Array.from(atob('{data}'),c=>c.charCodeAt(0)))"
             if evaluate(session,code)!=n+1:raise ValueError('分块校验失败')
             n+=1
-    mime=mimetypes.guess_type(path)[0]
+    mime=mime_type(path)
     name=kind+path.suffix.lower()
     code=guard+f"""const W={"el.ownerDocument.defaultView" if kind=="cover" else "window"};const f=new W.File({key},{json.dumps(name)},{{type:{json.dumps(mime)}}});delete {key};
 const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await f.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');

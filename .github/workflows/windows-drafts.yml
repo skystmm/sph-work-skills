@@ -1,0 +1,43 @@
+name: Windows draft checks
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'skills/*-draft/**'
+      - 'skills/video-draft-orchestrator/**'
+      - 'tests/test_video_drafts.py'
+      - '.github/workflows/windows-drafts.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare isolated tools
+        shell: pwsh
+        run: |
+          python -m pip install Pillow imageio-ffmpeg
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $ffmpeg = python -c "import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())"
+          Copy-Item -LiteralPath $ffmpeg -Destination "$env:RUNNER_TEMP\ffmpeg.exe"
+          $env:RUNNER_TEMP >> $env:GITHUB_PATH
+          npm.cmd install --prefix "$env:RUNNER_TEMP\drafts" --no-audit --no-fund '@jackwener/opencli@2.0.3'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "$env:RUNNER_TEMP\drafts\node_modules\.bin" >> $env:GITHUB_PATH
+      - name: Check npm entry without connecting a browser
+        working-directory: skills/douyin-draft/scripts
+        run: python -B -c "import draft_runtime as d; r=d.run_opencli(['--version'],30); r.check_returncode(); assert b'2.0.3' in r.stdout"
+      - name: Test draft plans, locking and long arguments
+        run: python -B tests/test_video_drafts.py

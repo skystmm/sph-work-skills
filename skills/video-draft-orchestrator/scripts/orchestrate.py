@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Agent-led orchestration of the three installed draft-only skills."""
 import argparse
-import fcntl
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -120,7 +120,7 @@ class Job:
             cmd+=['--'+k,str(v)]
         if action not in ('plan','status'):
             cmd+=['--execute']
-        res=subprocess.run(cmd,stdin=subprocess.DEVNULL,capture_output=True,text=True)
+        res=subprocess.run(cmd,stdin=subprocess.DEVNULL,capture_output=True,encoding='utf-8')
         # Child stdout may contain identifiers. Keep it in memory only.
         events=[]
         for line in res.stdout.splitlines():
@@ -257,7 +257,9 @@ def prepare(args):
     for config in ('本期配置.json','视频号发布/素材清单.json'):
         ref=load(root/config).get('sha256',{})
         require(isinstance(ref,dict),'校验清单格式不符')
-        require(ref.get(video.relative_to(root).as_posix(),digest)==digest,'工程成片校验值不符')
+        for name, expected in ref.items():
+            if Path(name) == video.relative_to(root):
+                require(expected == digest, '工程成片校验值不符')
     jobs,errors={},{}
     emit(video=str(video.relative_to(root)),video_sha256=digest,targets=platforms)
     for key in platforms:
@@ -293,6 +295,29 @@ def write_report(file,results):
     tmp.replace(file)
 
 
+@contextmanager
+def project_lock(path):
+    require(not path.is_symlink() and path.resolve() == path, '锁路径异常')
+    flags = os.O_RDWR | os.O_CREAT | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_BINARY', 0)
+    with os.fdopen(os.open(path, flags, 0o600), 'r+b', buffering=0) as stream:
+        if os.name == 'nt':
+            import msvcrt
+            # The byte range can extend beyond EOF, even for a new empty file.
+            try:
+                msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+            except OSError as exc:
+                raise ValueError('无法锁定工程，请检查权限或是否已有编排在运行') from exc
+            try:
+                yield
+            finally:
+                stream.seek(0)
+                msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            yield  # Closing the file releases flock.
+
+
 def run(root,digest,jobs,errors):
     require(sys.stdin.isatty(),'run 需用交互终端供助手逐项核验，不接受批量自动确认')
     require(all(job.ai for job in jobs.values()),'请明确各平台声明后再运行')
@@ -302,8 +327,7 @@ def run(root,digest,jobs,errors):
     report=folder/(digest+'.json')
     require(not report.is_symlink(),'报告文件为软链接')
     lock=folder/'active.lock'
-    with os.fdopen(os.open(lock,os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600),'r+') as f:
-        fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    with project_lock(lock):
         results=load(report).get('results',{})
         require(isinstance(results,dict),'报告格式不符')
         results.update(errors)
@@ -350,6 +374,9 @@ def main():
 
 
 if __name__=='__main__':
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, 'reconfigure'):
+            stream.reconfigure(encoding='utf-8')
     try:
         sys.exit(main())
     except (ValueError,OSError,TypeError,KeyError) as exc:

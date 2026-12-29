@@ -11,6 +11,7 @@ import sys
 import time
 
 from PIL import Image
+from draft_runtime import configure_output, reference_hashes, run_opencli
 from transfer import attach, browser, evaluate, VIDEO_SEL, VIDEO_CHECK, COVER_SEL, COVER_CHECK
 
 URL = 'https://creator.xiaohongshu.com/publish/publish?from=menu_left&target=video'
@@ -74,7 +75,7 @@ def plan(a):
         p = (root/name).resolve(strict=True)
         check(p.is_relative_to(root) and p.is_file() and p.stat().st_size>0, key+' 文件异常')
         paths[key], hashes[key] = p, digest(p)
-        reference = meta.get('sha256',{}).get(p.relative_to(root).as_posix())
+        reference = reference_hashes(meta).get(p.relative_to(root))
         if reference:
             check(reference==hashes[key], key+' 与定稿校验值不同')
         else:
@@ -108,8 +109,7 @@ def plan(a):
 
 def inventory(title):
     try:
-        p = subprocess.run(['opencli','xiaohongshu','drafts','--type','video','-f','json'],
-                           capture_output=True,timeout=50)
+        p = run_opencli(['xiaohongshu','drafts','--type','video','-f','json'], timeout=50)
         msg = json.loads(p.stdout)
     except (subprocess.TimeoutExpired,ValueError):
         raise ValueError('无法读取视频草稿，停止操作') from None
@@ -152,7 +152,7 @@ def live(a,root,paths,hashes,data):
                       hashes=hashes,phase='opening')
     else:
         check(state.exists(),'未找到本次状态，核对工程与视频')
-        record = json.loads(state.read_text())
+        record = json.loads(state.read_text(encoding='utf-8'))
         check(hashes==record['hashes'] and data['ai']==record['ai'],'素材或声明变化，停止操作')
     session,initial = record['session'],set(record['before'])
     emit(session=session,phase=record['phase'],original_count=len(initial))
@@ -161,7 +161,7 @@ def live(a,root,paths,hashes,data):
         record['phase']=phase
         folder.mkdir(mode=0o700,parents=True,exist_ok=True)
         dst = state if first else state.with_suffix('.'+secrets.token_hex(5))
-        with dst.open('x') as out:
+        with dst.open('x', encoding='utf-8') as out:
             json.dump(record,out)
         if not first:
             dst.replace(state)
@@ -215,7 +215,7 @@ def live(a,root,paths,hashes,data):
         s=ui('status')
         check(s['blank'] and (s['count']==len(initial) or (not initial and s['count'] is None)),
               '投稿入口或草稿数量变化')
-        with state.with_suffix('.attempt').open('x') as lock:
+        with state.with_suffix('.attempt').open('x', encoding='utf-8') as lock:
             lock.write(session)
         mark('uploading')
         attach(session,paths['video'],'video',hashes['video'],VIDEO_SEL,VIDEO_CHECK)
@@ -270,6 +270,7 @@ def live(a,root,paths,hashes,data):
 
 
 if __name__=='__main__':
+    configure_output()
     try:
         args=options()
         result=plan(args)
