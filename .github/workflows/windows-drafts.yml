@@ -41,3 +41,16 @@ jobs:
         run: python -B -c "import draft_runtime as d; r=d.run_opencli(['--version'],30); r.check_returncode(); assert b'2.0.3' in r.stdout"
       - name: Test draft plans, locking and long arguments
         run: python -B tests/test_video_drafts.py
+      - name: Parse PowerShell examples without running any uploads
+        shell: powershell
+        run: |
+          $files = @('README.md', 'skills/video-draft-orchestrator/SKILL.md')
+          $files += (Get-ChildItem 'skills/*-draft/SKILL.md').FullName
+          foreach ($file in $files) {
+            $doc = Get-Content -LiteralPath $file -Raw -Encoding UTF8
+            $examples = [regex]::Matches($doc, '(?s)```powershell\r?\n(.*?)```')
+            if (!$examples.Count) { throw "Missing PowerShell instructions in $file" }
+            foreach ($example in $examples) {
+              [void][scriptblock]::Create($example.Groups[1].Value)
+            }
+          }

@@ -24,6 +24,18 @@ description: 使用 OpenCLI 将本地视频、短标题、文案、话题和 3:4
 
 设 `SKILL_DIR` 为本文件所在目录、`PROJECT` 为工程绝对路径。下例适用于含 AI 内容的视频。每次单独执行一个动作，参数保持一致。
 
+**Windows PowerShell** 按[安装说明](https://github.com/skystmm/sph-work-skills#windows-powershell)设置 `$Python` 和 `PATH`，将 `$SKILL_DIR` 指向本文件所在目录，`$PROJECT` 指向工程绝对路径。将 `$VIDEO` 设为已确认成片的相对路径。文本和 JSON 使用 UTF-8。检查网页时用 `opencli.cmd`，截图存入 `$env:TEMP` 下的私有临时目录。
+
+```powershell
+$ScriptPath = Join-Path $SKILL_DIR 'scripts\draft.py'
+$DraftArgs = @('--project', $PROJECT, '--video', $VIDEO, '--declaration', 'ai')
+& $Python -B $ScriptPath plan @DraftArgs
+```
+
+获得上传授权后用 `& $Python -B $ScriptPath open @DraftArgs --execute`，后续将 `open` 换成表中相应动作，逐项核对。只读检查用 `& $Python -B $ScriptPath status @DraftArgs`。
+
+**Bash / Zsh**
+
 ```bash
 WX=(python3 -B "$SKILL_DIR/scripts/draft.py" --project "$PROJECT" --declaration ai)
 "${WX[@]}" plan

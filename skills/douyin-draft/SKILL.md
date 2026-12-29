@@ -16,7 +16,19 @@ description: 把用户指定的本地视频、标题、文案、话题和横竖�
 
 ## 执行
 
-把 `SKILL_DIR` 换成此文件所在目录。以下是 Bash/Zsh 示例，每次执行单个动作，所有动作沿用同一组路径和声明。标题和正文用 UTF-8 纯文本，话题保留在正文里。默认仅本地预检，不会联网。
+把 `SKILL_DIR` 换成此文件所在目录。每次执行单个动作，所有动作沿用同一组路径和声明。标题和正文用 UTF-8 纯文本，话题保留在正文里。默认仅本地预检，不会联网。
+
+**Windows PowerShell** 按[安装说明](https://github.com/skystmm/sph-work-skills#windows-powershell)设置 `$Python` 和 `PATH`，将 `$SKILL_DIR` 指向本文件所在目录，`$PROJECT` 指向工程绝对路径。将 `$VIDEO` 设为已确认成片的相对路径。文本和 JSON 使用 UTF-8。检查网页时用 `opencli.cmd`，截图存入 `$env:TEMP` 下的私有临时目录。
+
+```powershell
+$ScriptPath = Join-Path $SKILL_DIR 'scripts\draft.py'
+$DraftArgs = @('--project', $PROJECT, '--video', $VIDEO, '--declaration', 'ai')
+& $Python -B $ScriptPath plan @DraftArgs
+```
+
+获得上传授权后用 `& $Python -B $ScriptPath open @DraftArgs --execute`，后续将 `open` 换成表中相应动作，逐项核对。只读检查用 `& $Python -B $ScriptPath status @DraftArgs`。
+
+**Bash / Zsh**
 
 ```bash
 DRAFT=(python3 "$SKILL_DIR/scripts/draft.py" --project "$PROJECT" --video "$VIDEO" --declaration ai)

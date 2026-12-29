@@ -37,6 +37,17 @@ description: 一键编排小红书、抖音、微信视频号的多平台视频�
 
 把 `SKILL_DIR` 设为本文件所在目录，`PROJECT` 设为工程目录。下例适用于含 AI 的视频。默认仅离线 `plan`。如需指定版本，两条命令使用相同的 `--video`。限定平台或补跑用 `--only xhs douyin` 等参数。
 
+**Windows PowerShell** 按[安装说明](https://github.com/skystmm/sph-work-skills#windows-powershell)设置 `$Python` 和 `PATH`，将 `$SKILL_DIR` 指向本文件所在目录，`$PROJECT` 指向工程绝对路径。文本和 JSON 使用 UTF-8。检查网页时用 `opencli.cmd`，截图存入 `$env:TEMP` 下的私有临时目录。
+
+```powershell
+$Orch = Join-Path $SKILL_DIR 'scripts\orchestrate.py'
+& $Python -B $Orch plan --project $PROJECT --declaration ai
+```
+
+预检通过且已获授权后，在同一交互终端执行 `& $Python -B $Orch run --project $PROJECT --declaration ai --execute`。
+
+**Bash / Zsh**
+
 ```bash
 python3 -B "$SKILL_DIR/scripts/orchestrate.py" plan --project "$PROJECT" --declaration ai
 python3 -B "$SKILL_DIR/scripts/orchestrate.py" run --project "$PROJECT" --declaration ai --execute
