@@ -1,0 +1,4 @@
+interface:
+  display_name: "小红书视频草稿"
+  short_description: "通过浏览器暂存小红书视频、标题、正文、话题和自定义封面，再重开核验"
+  default_prompt: "使用 $xiaohongshu-draft 把本期定稿和小红书专用素材暂存到网页草稿箱，重开核对，不发布。"

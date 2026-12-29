@@ -1,0 +1,4 @@
+interface:
+  display_name: "三平台视频草稿"
+  short_description: "一键编排小红书、抖音和微信视频号的草稿上传、封面核对与回读试播"
+  default_prompt: "使用 $video-draft-orchestrator 将本期成片和各自的标题、文案、封面推送到小红书、抖音和微信视频号草稿箱。只存草稿，重开核验并汇报。"

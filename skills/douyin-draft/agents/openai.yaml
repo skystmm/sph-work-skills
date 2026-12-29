@@ -1,0 +1,4 @@
+interface:
+  display_name: "抖音视频草稿"
+  short_description: "将成片、标题、文案和横竖封面暂存到抖音创作者中心并回读核对"
+  default_prompt: "使用 $douyin-draft 把本期定稿、标题、文案和横竖封面保存到抖音网页草稿，回读检查，不发布。"
