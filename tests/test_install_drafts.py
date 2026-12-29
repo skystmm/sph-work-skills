@@ -29,6 +29,10 @@ def rollback_test(home, skills, local):
 
 
 def main():
+    # The native entry points also select UTF-8 when invoking the installer.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     with tempfile.TemporaryDirectory(prefix='草稿 Test ') as temp:
         # Match the installer when TEMP contains an 8.3 alias or /var is a symlink.
         base = Path(temp).resolve()
