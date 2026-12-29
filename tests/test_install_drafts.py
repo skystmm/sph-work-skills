@@ -30,7 +30,8 @@ def rollback_test(home, skills, local):
 
 def main():
     with tempfile.TemporaryDirectory(prefix='草稿 Test ') as temp:
-        base = Path(temp)
+        # Match the installer when TEMP contains an 8.3 alias or /var is a symlink.
+        base = Path(temp).resolve()
         home, skills = base/'runtime', base/'skills'
         entry = home / ('drafts.cmd' if WIN else 'drafts')
         cmd = [installer, '--skills-dir', skills, '--home', home, '--skip-chrome', '--local-tools']
