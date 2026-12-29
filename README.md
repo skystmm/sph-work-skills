@@ -47,7 +47,7 @@
 ### 一键安装
 
 <!-- video-drafts:download -->
-**[直接下载 Windows 和 macOS 独立安装包 v1.0.0（约 69 KB）](https://github.com/skystmm/sph-work-skills/releases/download/video-drafts-v1.0.0/video-drafts-v1.0.0.zip)** · [SHA-256 校验文件](https://github.com/skystmm/sph-work-skills/releases/download/video-drafts-v1.0.0/video-drafts-v1.0.0.zip.sha256) · [版本说明](https://github.com/skystmm/sph-work-skills/releases/tag/video-drafts-v1.0.0)
+**[直接下载 Windows 和 macOS 独立安装包 v1.0.1（约 69 KB）](https://github.com/skystmm/sph-work-skills/releases/download/video-drafts-v1.0.1/video-drafts-v1.0.1.zip)** · [SHA-256 校验文件](https://github.com/skystmm/sph-work-skills/releases/download/video-drafts-v1.0.1/video-drafts-v1.0.1.zip.sha256) · [版本说明](https://github.com/skystmm/sph-work-skills/releases/tag/video-drafts-v1.0.1)
 <!-- /video-drafts:download -->
 
 完整解压 ZIP，在解压目录双击对应入口。包内仅含四个草稿 Skill、安装和启动脚本、中文使用说明。无需 Git，也无需下载 GitHub 自动生成的 Source code。
