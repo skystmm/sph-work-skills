@@ -1,6 +1,15 @@
 name: Draft installers and release
 on:
   workflow_dispatch:
+    inputs:
+      macos:
+        description: macOS runner for testing the installer
+        type: choice
+        default: macos-15
+        options:
+          - macos-15
+          - macos-latest
+          - macos-15-intel
   push:
     branches: ['**']
     paths:
@@ -54,7 +63,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os:
+          - windows-latest
+          - ${{ inputs.macos || 'macos-15' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
