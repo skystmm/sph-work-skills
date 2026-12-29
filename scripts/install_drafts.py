@@ -1,0 +1,281 @@
+"""Install the four draft skills from this checkout. No browser or account access."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+WIN = os.name == 'nt'
+DEFAULT_HOME = (Path(os.environ['LOCALAPPDATA']) if WIN else Path.home()/'.local/share')/'sph-drafts'
+NAMES = ('video-draft-orchestrator', 'xiaohongshu-draft', 'douyin-draft', 'wechat-channels-draft')
+TARGETS = {'workbuddy': '.workbuddy', 'codex': '.agents', 'codebuddy': '.codebuddy'}
+VERSION = '2.0.3'
+LAUNCH = 'drafts.cmd' if WIN else 'drafts'
+EXTENSION = 'https://chromewebstore.google.com/detail/opencli/ildkmabpimmkaediidaifkhjpohdnifk'
+
+
+def require(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+
+def output(*cmd):
+    return subprocess.check_output(cmd, encoding='utf-8', errors='replace', timeout=60).strip()
+
+
+def run(*cmd, **kw):
+    subprocess.run(cmd, check=True, **kw)
+
+
+def fingerprint(folder):
+    files = {}
+    for item in sorted(folder.rglob('*')):
+        require(not item.is_symlink() and item.resolve() == item, f'检测到链接，请先检查 {item}')
+        if item.is_file() and '__pycache__' not in item.parts and item.name != '.DS_Store':
+            files[item.relative_to(folder).as_posix()] = hashlib.sha256(item.read_bytes()).hexdigest()
+    return files
+
+
+def inspect_skills(dest, previous, args):
+    new, old = {}, {}
+    for name in NAMES:
+        src, dst = ROOT/'skills'/name, dest/name
+        new[name] = fingerprint(src)
+        script = 'orchestrate.py' if name == NAMES[0] else 'draft.py'
+        require({'SKILL.md', 'scripts/'+script} <= new[name].keys(), f'安装包不完整 {name}')
+        require(dst != src and not dst.is_symlink() and dst.resolve() == dst, f'不能写入源目录或链接 {dst}')
+        if not dst.exists():
+            old[name] = None
+            continue
+        require(dst.is_dir(), f'目标不是目录 {dst}')
+        old[name] = fingerprint(dst)
+        if old[name] != new[name]:
+            managed = previous.get('skills') == str(dest) and previous.get('files', {}).get(name) == old[name]
+            require(managed or args.backup, f'{dst} 有本地改动或由其他方式安装。核对后可用 --backup 保留旧目录再更新。')
+    return new, old
+
+
+def chrome():
+    if WIN:
+        return next((Path(os.environ[k])/'Google/Chrome/Application/chrome.exe'
+                     for k in ('PROGRAMFILES', 'PROGRAMFILES(X86)', 'LOCALAPPDATA') if k in os.environ
+                     and (Path(os.environ[k])/'Google/Chrome/Application/chrome.exe').is_file()), None)
+    return next((p/'Google Chrome.app' for p in (Path('/Applications'), Path.home()/'Applications')
+                 if (p/'Google Chrome.app/Contents/MacOS/Google Chrome').is_file()), None)
+
+
+def check_browser(args):
+    if args.skip_chrome:
+        print('已跳过 Chrome 检查，网页操作仍需要 Chrome 和扩展。')
+        return
+    if not chrome():
+        require(not args.check, '缺少 Google Chrome')
+        if WIN:
+            require(shutil.which('winget.exe'), '请安装 Windows 应用安装程序 (winget) 或 Google Chrome 后重试')
+            run('winget.exe', 'install', '--id', 'Google.Chrome', '--exact', '--source', 'winget')
+        else:
+            require(shutil.which('brew'), '请先安装 Homebrew 或 Google Chrome，或用 --skip-chrome 仅安装本地工具')
+            run('brew', 'install', '--cask', 'google-chrome')
+    require(chrome(), '未在标准位置找到 Chrome，请检查安装路径')
+    print('Chrome 已就绪')
+
+
+def find_node():
+    node = shutil.which('node.exe' if WIN else 'node')
+    npm = shutil.which('npm.cmd' if WIN else 'npm')
+    if node and npm:
+        cli = Path(npm).parent/'node_modules/npm/bin/npm-cli.js' if WIN else Path(npm).resolve()
+        if cli.is_file():
+            return Path(node), cli
+    return None
+
+
+def compatible(pair):
+    if not pair:
+        return False
+    node, npm = pair
+    try:
+        ver = output(node, '--version').lstrip('v')
+        return tuple(map(int, ver.split('.'))) >= (20, 18, 1) and bool(output(node, npm, '--version'))
+    except (ValueError, OSError, subprocess.SubprocessError):
+        return False
+
+
+def dependencies(home, args):
+    env = home/'venv'
+    py = env/('Scripts/python.exe' if WIN else 'bin/python')
+    if not py.is_file():
+        require(not args.check and not env.exists(), f'缺少或损坏的独立 Python 环境 {env}')
+        run(sys.executable, '-I', '-m', 'venv', env)
+    run(py, '-I', '-B', '-c', 'import sys; assert sys.version_info >= (3,10) and sys.prefix != sys.base_prefix')
+
+    def package(module, spec):
+        if output(py, '-I', '-B', '-c', f'import importlib.util; print(bool(importlib.util.find_spec("{module}")))') != 'True':
+            require(not args.check, f'缺少 {spec}')
+            run(py, '-I', '-m', 'pip', 'install', '--disable-pip-version-check', '--only-binary=:all:', spec)
+
+    package('PIL', 'Pillow')
+    print(output(py, '-V'), 'Pillow', output(py, '-I', '-B', '-c', 'import PIL; print(PIL.__version__)'))
+    ffname = 'ffmpeg.exe' if WIN else 'ffmpeg'
+    ff = home/'bin'/ffname
+    system_ff = shutil.which(ffname)
+    if not args.local_tools and system_ff and not ff.exists():
+        ff = Path(system_ff)
+    if not ff.exists():
+        package('imageio_ffmpeg', 'imageio-ffmpeg')
+        require(not args.check, '缺少独立 FFmpeg')
+        binary = output(py, '-I', '-B', '-X', 'utf8', '-c',
+                        "import imageio_ffmpeg as f,os; os.environ.pop('IMAGEIO_FFMPEG_EXE',None); print(f.get_ffmpeg_exe())")
+        ff.parent.mkdir(exist_ok=True)
+        shutil.copy2(binary, ff)
+    print(output(ff, '-version').splitlines()[0][:90])
+
+    pair = None if args.local_tools else find_node()
+    if not compatible(pair):
+        probe = "from importlib.metadata import distributions; print(any(p.name == 'nodejs-wheel-binaries' for p in distributions()))"
+        if output(py, '-I', '-B', '-c', probe) != 'True':
+            require(not args.check, '缺少独立 Node.js')
+            run(py, '-I', '-m', 'pip', 'install', '--disable-pip-version-check', '--only-binary=:all:',
+                'nodejs-wheel-binaries>=22.14,<23')
+        lookup = """from importlib.metadata import files
+import json, os
+entries = files('nodejs-wheel-binaries')
+print(json.dumps([str(next(p.locate() for p in entries if p.name == name))
+                  for name in ('node.exe' if os.name == 'nt' else 'node', 'npm-cli.js')]))"""
+        pair = [Path(p) for p in json.loads(output(py, '-I', '-B', '-c', lookup))]
+    require(compatible(pair), '需要 Node.js >= 20.18.1 和 npm')
+    node, npm = pair
+    print('Node.js', output(node, '-v'), 'npm', output(node, npm, '-v'))
+    modules = home/'node_modules'
+    entry = modules/'@jackwener/opencli/dist/src/main.js'
+    shim = modules/'.bin'/('opencli.cmd' if WIN else 'opencli')
+    paths = list(dict.fromkeys(map(str, (modules/'.bin', node.parent, ff.parent))))
+    os.environ['PATH'] = os.pathsep.join(paths + [os.environ['PATH']])
+    if not (entry.is_file() and shim.is_file() and output(node, entry, '--version') == VERSION):
+        require(not args.check, f'缺少 OpenCLI {VERSION} 或版本不符')
+        run(node, npm, 'install', '--prefix', home, '--ignore-scripts', '--no-audit', '--no-fund',
+            '--save-exact', '@jackwener/opencli@'+VERSION, cwd=home)
+    require(shim.is_file() and output(node, entry, '--version') == VERSION, 'OpenCLI 检查失败')
+    print('OpenCLI', VERSION)
+    return py, dict(path=paths, node=str(node), entry=str(entry))
+
+
+def verify(py, dest):
+    for name in NAMES:
+        folder = dest/name/'scripts'
+        cmd = folder/('orchestrate.py' if name == NAMES[0] else 'draft.py')
+        output(py, '-B', '-X', 'utf8', cmd, '--help')
+        if name != NAMES[0]:
+            probe = "import draft_runtime as d; r=d.run_opencli(['--version'],30); r.check_returncode(); print(r.stdout.decode().strip())"
+            ver = subprocess.check_output([py, '-B', '-c', probe], cwd=folder, text=True).strip()
+            require(ver == VERSION, f'{name} 找不到正确版本的 OpenCLI')
+        print('通过', name)
+
+
+def install(home, dest, new, old, cfg, py):
+    dest.mkdir(parents=True, exist_ok=True)
+    wrapper = ('@echo off\r\n"%~dp0venv\\Scripts\\python.exe" -I -B -X utf8 "%~dp0draft_launcher.py" %*\r\nexit /b %errorlevel%\r\n'
+               if WIN else '#!/bin/bash\nset -eu\nbase="$(cd "$(dirname "$0")" && pwd)"\nexec "$base/venv/bin/python" -I -B -X utf8 "$base/draft_launcher.py" "$@"\n')
+    files = {LAUNCH: wrapper.encode(), 'draft_launcher.py': (ROOT/'scripts/draft_launcher.py').read_bytes(),
+             'drafts.json': json.dumps(cfg, ensure_ascii=False, indent=2).encode()}
+    staged, backups = {}, {}
+    with tempfile.TemporaryDirectory(dir=dest, prefix='.sph-stage-') as temp:
+        for name in NAMES:
+            if old[name] == new[name]:
+                continue
+            folder = Path(temp)/name
+            shutil.copytree(ROOT/'skills'/name, folder, ignore=shutil.ignore_patterns('__pycache__', '.DS_Store'))
+            require(fingerprint(folder) == new[name], f'{name} 暂存校验失败')
+            staged[name] = folder
+        moved = []
+        try:
+            for name, folder in staged.items():
+                target = dest/name
+                if old[name] is not None:
+                    require(fingerprint(target) == old[name], f'{name} 在安装期间被修改')
+                    if not backups:
+                        backup = Path(tempfile.mkdtemp(prefix='sph-drafts-backup-', dir=dest.parent))
+                        print('已保留旧版本目录', backup)
+                    target.rename(backup/name)
+                    backups[name] = backup/name
+                require(not target.exists(), f'{target} 已存在')
+                folder.rename(target)
+                moved.append(name)
+            verify(py, dest)
+            for filename, data in files.items():
+                path = home/filename
+                if path.is_file() and path.read_bytes() == data:
+                    continue
+                with tempfile.NamedTemporaryFile(dir=home, delete=False) as tmp:
+                    tmp.write(data)
+                if filename == LAUNCH:
+                    Path(tmp.name).chmod(0o755)
+                Path(tmp.name).replace(path)
+        except BaseException:
+            for name in reversed(moved):
+                (dest/name).rename(staged[name])
+            for name, path in backups.items():
+                path.rename(dest/name)
+            raise
+    print('更新目录数', len(staged))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument('--target', choices=TARGETS)
+    target.add_argument('--skills-dir', type=Path)
+    parser.add_argument('--home', type=Path, default=DEFAULT_HOME)
+    parser.add_argument('--check', action='store_true', help='Only verify the installation')
+    parser.add_argument('--backup', action='store_true', help='Back up and replace conflicting skill directories')
+    parser.add_argument('--skip-chrome', action='store_true', help='Skip Chrome for offline use')
+    parser.add_argument('--local-tools', action='store_true', help='Use private Node.js and FFmpeg even if available globally')
+    args = parser.parse_args()
+    home = args.home.expanduser().resolve()
+    state = home/'drafts.json'
+    previous = json.loads(state.read_text(encoding='utf8')) if state.exists() else {}
+    if not (args.target or args.skills_dir):
+        if args.check and previous:
+            args.skills_dir = Path(previous['skills'])
+        elif sys.stdin.isatty():
+            selection = input('1 WorkBuddy    2 Codex    3 CodeBuddy Code\n请选择安装位置 [1] ').strip() or '1'
+            require(selection in ('1','2','3'), '安装位置无效')
+            args.target = list(TARGETS)[int(selection)-1]
+        else:
+            parser.error('Specify --target or --skills-dir')
+    dest = (args.skills_dir or Path.home()/TARGETS[args.target]/'skills').expanduser().resolve()
+    print('技能目录', dest, '\n运行环境', home, flush=True)
+    require(sys.version_info >= (3,10), '需要 Python 3.10+')
+    require(home != dest and not home.is_relative_to(dest) and not dest.is_relative_to(home), '请将技能和运行环境分开放置')
+    new, old = inspect_skills(dest, previous, args)
+    if previous.get('local_tools'):
+        args.local_tools = True
+    if args.check:
+        require(new == old and previous.get('skills') == str(dest), '安装目录或版本不匹配')
+    else:
+        home.mkdir(parents=True, exist_ok=True)
+    check_browser(args)
+    py, cfg = dependencies(home, args)
+    cfg.update(skills=str(dest), files=new, local_tools=args.local_tools)
+    if args.check:
+        require(previous == cfg, '运行环境已变化，请重新运行安装程序')
+        verify(py, dest)
+    else:
+        install(home, dest, new, old, cfg, py)
+    require((home/LAUNCH).is_file(), '找不到启动入口')
+    output(py, '-I', '-B', home/'draft_launcher.py', '--help')
+    print('检查完成。请重新加载 Skill。运行入口', home/LAUNCH)
+    print('网页操作前请在 Chrome 中启用 OpenCLI 扩展，再用上面的入口运行 doctor。')
+    print(EXTENSION)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+        sys.exit(f'安装检查未通过，请处理后重试。{exc}')

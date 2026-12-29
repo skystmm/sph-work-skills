@@ -1,0 +1,2 @@
+install-drafts.cmd text eol=crlf
+install-drafts.command text eol=lf

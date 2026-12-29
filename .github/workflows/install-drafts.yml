@@ -1,0 +1,31 @@
+name: Draft installers
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'install-drafts.*'
+      - 'scripts/*draft*.py'
+      - 'skills/*-draft/**'
+      - 'skills/video-draft-orchestrator/**'
+      - 'tests/test_install_drafts.py'
+      - '.github/workflows/install-drafts.yml'
+permissions:
+  contents: read
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install, repeat, check and preserve local changes
+        run: python -B tests/test_install_drafts.py
