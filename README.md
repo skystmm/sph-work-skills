@@ -110,7 +110,7 @@ DRAFTS="$HOME/.local/share/sph-drafts/drafts"
 
 合并到主分支的四个草稿 Skill、安装入口、安装和启动脚本、独立包内的中文说明有变动时，[发布流程](https://github.com/skystmm/sph-work-skills/actions/workflows/install-drafts.yml)会递增版本号末位，生成 ZIP 和 SHA-256 校验文件。Windows 和 macOS 会分别解压同一个 ZIP，验证安装、重复运行、本地修改保护与回滚。三端离线预检通过后才发布。GitHub 附件校验通过后，机器人只更新上面的三个链接和包大小。
 
-维护者可在 Actions 的 **Draft installers and release** 页面选择主分支并点击 **Run workflow** 重新检查。默认使用 macOS 15，排队过久时可在手动运行菜单改选其他 macOS 环境。安装包内容没变时复用已发布版本，补齐缺失的 README 更新。单独修改仓库 README 或其他 Skill 不会发布。新增文件类型时，请同时核对[打包清单](packaging/video-drafts/release.py)。
+维护者可在 Actions 的 **Draft installers and release** 页面选择主分支并点击 **Run workflow** 重新检查。默认使用 Intel Mac（macOS 15），手动运行时也可选择 Apple 芯片的 macOS 环境。安装包内容没变时复用已发布版本，补齐缺失的 README 更新。单独修改仓库 README 或其他 Skill 不会发布。新增文件类型时，请同时核对[打包清单](packaging/video-drafts/release.py)。
 
 ### 让助手安装
 

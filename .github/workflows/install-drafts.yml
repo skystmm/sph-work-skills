@@ -5,7 +5,7 @@ on:
       macos:
         description: macOS runner for testing the installer
         type: choice
-        default: macos-15
+        default: macos-15-intel
         options:
           - macos-15
           - macos-latest
@@ -65,7 +65,7 @@ jobs:
       matrix:
         os:
           - windows-latest
-          - ${{ inputs.macos || 'macos-15' }}
+          - ${{ inputs.macos || 'macos-15-intel' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
