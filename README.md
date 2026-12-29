@@ -46,7 +46,9 @@
 
 ### 一键安装
 
+<!-- video-drafts:download -->
 **[直接下载 Windows 和 macOS 独立安装包 v1.0.0（约 69 KB）](https://github.com/skystmm/sph-work-skills/releases/download/video-drafts-v1.0.0/video-drafts-v1.0.0.zip)** · [SHA-256 校验文件](https://github.com/skystmm/sph-work-skills/releases/download/video-drafts-v1.0.0/video-drafts-v1.0.0.zip.sha256) · [版本说明](https://github.com/skystmm/sph-work-skills/releases/tag/video-drafts-v1.0.0)
+<!-- /video-drafts:download -->
 
 完整解压 ZIP，在解压目录双击对应入口。包内仅含四个草稿 Skill、安装和启动脚本、中文使用说明。无需 Git，也无需下载 GitHub 自动生成的 Source code。
 
@@ -103,6 +105,12 @@ DRAFTS="$HOME/.local/share/sph-drafts/drafts"
 | `--skip-chrome` | 跳过 Chrome 检查和安装，离线复查时也可使用。 |
 
 [双系统安装测试](https://github.com/skystmm/sph-work-skills/actions/workflows/install-drafts.yml) 在临时目录验证依赖安装、重复运行、启动器、冲突保护和备份。测试使用预装 Python 并跳过 Chrome，不操作真实账号。
+
+#### 自动发布
+
+合并到主分支的四个草稿 Skill、安装入口、安装和启动脚本、独立包内的中文说明有变动时，[发布流程](https://github.com/skystmm/sph-work-skills/actions/workflows/install-drafts.yml)会递增版本号末位，生成 ZIP 和 SHA-256 校验文件。Windows 和 macOS 会分别解压同一个 ZIP，验证安装、重复运行、本地修改保护与回滚。三端离线预检通过后才发布。GitHub 附件校验通过后，机器人只更新上面的三个链接和包大小。
+
+维护者可在 Actions 的 **Draft installers and release** 页面选择主分支并点击 **Run workflow** 重新检查。安装包内容没变时复用已发布版本，补齐缺失的 README 更新。单独修改仓库 README 或其他 Skill 不会发布。新增文件类型时，请同时核对[打包清单](packaging/video-drafts/release.py)。
 
 ### 让助手安装
 

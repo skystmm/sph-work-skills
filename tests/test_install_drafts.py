@@ -6,7 +6,7 @@ import tempfile
 import sys
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(os.environ.get('DRAFT_PACKAGE', Path(__file__).resolve().parents[1])).resolve()
 WIN = os.name == 'nt'
 installer = ROOT / ('install-drafts.cmd' if WIN else 'install-drafts.command')
 

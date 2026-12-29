@@ -1,10 +1,9 @@
 name: Windows draft checks
 on:
+  workflow_call:
   workflow_dispatch:
   push:
     paths:
-      - 'skills/*-draft/**'
-      - 'skills/video-draft-orchestrator/**'
       - 'tests/test_video_drafts.py'
       - '.github/workflows/windows-drafts.yml'
 

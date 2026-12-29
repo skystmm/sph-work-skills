@@ -1,31 +1,109 @@
-name: Draft installers
+name: Draft installers and release
 on:
   workflow_dispatch:
   push:
+    branches: ['**']
     paths:
-      - 'install-drafts.*'
-      - 'scripts/*draft*.py'
-      - 'skills/*-draft/**'
       - 'skills/video-draft-orchestrator/**'
+      - 'skills/xiaohongshu-draft/**'
+      - 'skills/douyin-draft/**'
+      - 'skills/wechat-channels-draft/**'
+      - 'install-drafts.cmd'
+      - 'install-drafts.command'
+      - 'scripts/install_drafts.py'
+      - 'scripts/draft_launcher.py'
+      - 'packaging/video-drafts/**'
       - 'tests/test_install_drafts.py'
+      - 'tests/test_draft_release.py'
       - '.github/workflows/install-drafts.yml'
+
 permissions:
   contents: read
+concurrency:
+  group: draft-installers-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.bundle.outputs.tag }}
+      checksum: ${{ steps.bundle.outputs.checksum }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python3 -B tests/test_draft_release.py
+      - id: bundle
+        run: python3 -B packaging/video-drafts/release.py build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: video-drafts
+          path: dist/video-drafts-v*.zip*
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+  offline:
+    uses: ./.github/workflows/windows-drafts.yml
+
   install:
+    needs: build
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
+    env:
+      TAG: ${{ needs.build.outputs.tag }}
+      CHECKSUM: ${{ needs.build.outputs.checksum }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Install, repeat, check and preserve local changes
+      - uses: actions/download-artifact@v8
+        with:
+          name: video-drafts
+          path: dist
+      - run: python -B packaging/video-drafts/release.py verify
+      - name: Extract on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Expand-Archive -LiteralPath "dist/$env:TAG.zip" -DestinationPath "$env:RUNNER_TEMP"
+      - name: Extract on macOS and check executable permissions
+        if: runner.os == 'macOS'
+        run: |
+          ditto -x -k "dist/$TAG.zip" "$RUNNER_TEMP"
+          test -x "$RUNNER_TEMP/$TAG/install-drafts.command"
+      - name: Install from ZIP, repeat, check and simulate rollback
+        env:
+          DRAFT_PACKAGE: ${{ runner.temp }}/${{ needs.build.outputs.tag }}
         run: python -B tests/test_install_drafts.py
+
+  publish:
+    if: github.ref == 'refs/heads/main' && github.repository == 'skystmm/sph-work-skills'
+    needs: [build, offline, install]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: video-drafts
+          path: dist
+      - name: Publish verified assets and refresh only the download section
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+          CHECKSUM: ${{ needs.build.outputs.checksum }}
+        run: python3 -B packaging/video-drafts/release.py publish
