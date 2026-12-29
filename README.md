@@ -46,7 +46,9 @@
 
 ### 一键安装
 
-**[下载 Windows 和 macOS 通用安装包](https://github.com/skystmm/sph-work-skills/archive/refs/heads/main.zip)**，完整解压，在仓库根目录双击对应文件。安装包中还包含其他技能的源码，安装器只复制上面四个草稿 Skill。无需 Git。
+**[直接下载 Windows 和 macOS 独立安装包 v1.0.0（约 69 KB）](https://github.com/skystmm/sph-work-skills/releases/download/video-drafts-v1.0.0/video-drafts-v1.0.0.zip)** · [SHA-256 校验文件](https://github.com/skystmm/sph-work-skills/releases/download/video-drafts-v1.0.0/video-drafts-v1.0.0.zip.sha256) · [版本说明](https://github.com/skystmm/sph-work-skills/releases/tag/video-drafts-v1.0.0)
+
+完整解压 ZIP，在解压目录双击对应入口。包内仅含四个草稿 Skill、安装和启动脚本、中文使用说明。无需 Git，也无需下载 GitHub 自动生成的 Source code。
 
 | 系统 | 双击入口 | 在解压目录打开终端，直接安装到 Codex |
 | --- | --- | --- |
@@ -89,7 +91,7 @@ DRAFTS="$HOME/.local/share/sph-drafts/drafts"
 
 #### 复查与更新
 
-在解压的仓库目录用 `.\install-drafts.cmd --check` 或 `bash ./install-drafts.command --check` 复查。换版本时重新下载、解压并选择原目标。相同文件会跳过，受管理且没有本地更改的旧版会备份后更新。发现不同的手动安装版本或本地改动时默认停止，先检查差异。
+在独立安装包的解压目录用 `.\install-drafts.cmd --check` 或 `bash ./install-drafts.command --check` 复查。换版本时重新下载、解压并选择原目标。相同文件会跳过，受管理且没有本地更改的旧版会备份后更新。发现不同的手动安装版本或本地改动时默认停止，先检查差异。
 
 | 参数 | 用途 |
 | --- | --- |
