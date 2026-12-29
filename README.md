@@ -2,7 +2,7 @@
 
 面向 WorkBuddy、CodeBuddy 和 Codex 的短视频工作流，覆盖口播改写、合规审查、注音、配音、字幕排版和三平台视频草稿。
 
-已有成片？直接看 **[三平台视频草稿](#三平台视频草稿)**，按需选择[让助手安装](#让助手安装)或手动安装（[Windows](#windows-powershell) / [macOS](#macos-bash-或-zsh)），然后[准备素材](#准备素材)、[预检并存草稿](#先预检再存草稿)。
+已有成片？**[一键安装三平台草稿 Skill](#一键安装)**，支持 Windows 和 macOS。安装后[准备素材](#准备素材)，[预检并存草稿](#先预检再存草稿)。也可选择[让助手安装](#让助手安装)或[手动安装](#手动安装)。
 
 ## 技能清单
 
@@ -44,11 +44,69 @@
 
 已有成片时，可以只安装这四个 Skill。**三个平台各存一条草稿，不发表、不定时。** 总入口负责调度，三个子 Skill 负责实际操作。整套使用时，四个目录必须放在同一层。只用一个平台时，也可以单独安装并调用对应的子 Skill。
 
+### 一键安装
+
+**[下载 Windows 和 macOS 通用安装包](https://github.com/skystmm/sph-work-skills/archive/refs/heads/main.zip)**，完整解压，在仓库根目录双击对应文件。安装包中还包含其他技能的源码，安装器只复制上面四个草稿 Skill。无需 Git。
+
+| 系统 | 双击入口 | 在解压目录打开终端，直接安装到 Codex |
+| --- | --- | --- |
+| Windows | [install-drafts.cmd](install-drafts.cmd) | `.\install-drafts.cmd --target codex` |
+| macOS | [install-drafts.command](install-drafts.command) | `bash ./install-drafts.command --target codex` |
+
+双击后输入 `1` 选择 WorkBuddy、`2` 选择 Codex、`3` 选择 CodeBuddy Code。看到四个「通过」后，重新加载技能或新建会话。macOS 若无法直接打开，核对脚本来源和内容后在解压目录使用上表的 Bash 命令。首次安装需要网络，系统可能要求确认软件安装。
+
+| 检查项 | 自动处理方式 |
+| --- | --- |
+| Python 3.10+、venv 和 pip | 复用合适的解释器。缺少时 Windows 通过 [WinGet](https://learn.microsoft.com/windows/package-manager/winget/install) 安装 Python 3.12，macOS 用 [Homebrew](https://brew.sh/) 安装。需要 Homebrew 且本机没有时，会先询问是否调用官方安装器。 |
+| Pillow、OpenCLI | Pillow 装入专用 Python 虚拟环境，OpenCLI 固定为 2.0.3，按需在运行目录通过 npm 安装。 |
+| Node.js 与 npm、FFmpeg | 优先使用本机 Node.js ≥ 20.18.1、npm 和 FFmpeg。缺少时在独立环境中用 [nodejs-wheel-binaries](https://pypi.org/project/nodejs-wheel-binaries/) 提供 Node.js 22 与 npm，用 [imageio-ffmpeg](https://pypi.org/project/imageio-ffmpeg/) 提供 FFmpeg。 |
+| Chrome | 检查标准安装路径，缺少时通过 WinGet 或 Homebrew 安装。仅做离线预检可加 `--skip-chrome`。 |
+| 四个 Skill | 检查源文件、已有版本和本地改动，逐个验证命令入口及 OpenCLI 版本。安装过程不会登录、读取平台草稿或上传视频。 |
+
+Windows 如果缺少 WinGet，先安装「应用安装程序」，或先装好 Python 和 Chrome。没有适合当前架构的二进制包时，先安装对应的原生工具再重试。安装器不修改全局 `PATH`。系统级的 Python 和 Chrome 可能需要管理员授权。
+
+#### 安装完成后
+
+安装或启用 [OpenCLI 浏览器扩展](https://chromewebstore.google.com/detail/opencli/ildkmabpimmkaediidaifkhjpohdnifk)，按[连接浏览器](#连接浏览器)登录。浏览器权限、扫码和账号验证由本人完成。下列启动器会自动加载本次安装的环境，可在新终端直接使用。离线预检可跳过 `doctor`。将示例路径和成片名替换为自己的文件。
+
+**Windows PowerShell**
+
+```powershell
+$Drafts = Join-Path $env:LOCALAPPDATA 'sph-drafts\drafts.cmd'
+& $Drafts doctor
+& $Drafts plan --project "$HOME\Videos\本期工程" --video "成片.mp4" --declaration ai
+```
+
+**macOS**
+
+```bash
+DRAFTS="$HOME/.local/share/sph-drafts/drafts"
+"$DRAFTS" doctor
+"$DRAFTS" plan --project "$HOME/Videos/本期工程" --video "成片.mp4" --declaration ai
+```
+
+准备好[三端素材](#准备素材)后，也可以直接[让助手预检并存草稿](#先预检再存草稿)。只检查一个平台时，在 `plan` 前加 `xhs`、`douyin` 或 `channels`。已有多份成片时始终用 `--video` 指定定稿。需要实际暂存时，核对素材和账号后将 `plan` 换成 `run`，末尾增加 `--execute`，按交互提示核验。单平台入口按各自的 `SKILL.md` 逐项执行。
+
+#### 复查与更新
+
+在解压的仓库目录用 `.\install-drafts.cmd --check` 或 `bash ./install-drafts.command --check` 复查。换版本时重新下载、解压并选择原目标。相同文件会跳过，受管理且没有本地更改的旧版会备份后更新。发现不同的手动安装版本或本地改动时默认停止，先检查差异。
+
+| 参数 | 用途 |
+| --- | --- |
+| `--target workbuddy` / `codex` / `codebuddy` | 选择用户级目录，依次对应 `.workbuddy/skills`、`.agents/skills`、`.codebuddy/skills`。已有 Codex 草稿 Skill 仅在 `$CODEX_HOME/skills`（默认 `$HOME/.codex/skills`）时沿用该目录。 |
+| `--skills-dir "目录"` | 指定其他技能目录，和 `--target` 二选一。 |
+| `--home "目录"` | 更改独立运行目录，启动器放在该目录内。默认启动器指向最近安装的目标。多套安装要各自保留入口时，为每套指定不同的运行目录。复查时沿用相同参数。 |
+| `--backup` | 核对本地修改后，允许将冲突目录完整移至技能目录旁的 `sph-drafts-backup-*`，再安装仓库版本。不会合并本地修改。 |
+| `--local-tools` | 在独立环境中准备 Node.js、npm 和 FFmpeg，适合系统工具不兼容时使用。 |
+| `--skip-chrome` | 跳过 Chrome 检查和安装，离线复查时也可使用。 |
+
+[双系统安装测试](https://github.com/skystmm/sph-work-skills/actions/workflows/install-drafts.yml) 在临时目录验证依赖安装、重复运行、启动器、冲突保护和备份。测试使用预装 Python 并跳过 Chrome，不操作真实账号。
+
 ### 让助手安装
 
 把下面这段话发给能操作本地文件和终端的助手。仓库中的 Skill 负责上传和核验，标题、文案和封面需要预先准备好。
 
-> 请按 https://github.com/skystmm/sph-work-skills 的 README，为当前助手安装 video-draft-orchestrator、xiaohongshu-draft、douyin-draft、wechat-channels-draft。将四个完整目录放在同一技能目录下，先检查已有版本，保留本地改动。检查 Python、Pillow、FFmpeg、Node.js 和 OpenCLI，告诉我如何连接 Chrome。只安装和检查，不上传任何视频。
+> 请按 https://github.com/skystmm/sph-work-skills 的 README，检查本机系统和当前助手的技能目录，使用仓库根目录的一键安装脚本，为当前助手安装 video-draft-orchestrator、xiaohongshu-draft、douyin-draft、wechat-channels-draft。将四个完整目录放在同一技能目录下，先检查已有版本，保留本地改动。检查 Python、Pillow、FFmpeg、Node.js 和 OpenCLI，告诉我如何连接 Chrome。只安装和检查，不上传任何视频。
 
 ### 手动安装
 
@@ -216,7 +274,7 @@ python3 -B "$SKILLS_DIR/video-draft-orchestrator/scripts/orchestrate.py" --help
 | 只用视频号 | 使用 `$wechat-channels-draft` 保存本期视频草稿，隐藏位置并报告 AI 标注是否保留。 |
 | 补跑 | 只核查和继续上次未完成的抖音草稿，保留其他平台的结果，不重复上传。 |
 
-**命令行预检。** 把示例中的工程目录和成片名换成实际值。示例适用于含 AI 生成内容的作品，确实无需更改平台声明时才使用 `--declaration unchanged`。预检不登录、不上传。逐项检查 `files`、`missing_hashes`、`errors` 和 `prior_review_required`。没有历史校验值时对照定稿，有旧凭证时先查草稿箱。
+**命令行预检。** 一键安装请使用[自带启动器](#安装完成后)，以下命令供手动安装使用。 把示例中的工程目录和成片名换成实际值。示例适用于含 AI 生成内容的作品，确实无需更改平台声明时才使用 `--declaration unchanged`。预检不登录、不上传。逐项检查 `files`、`missing_hashes`、`errors` 和 `prior_review_required`。没有历史校验值时对照定稿，有旧凭证时先查草稿箱。
 
 Windows PowerShell 请沿用安装时的 `$Python` 和 `$Orch`。
 
@@ -260,7 +318,7 @@ python3 -B "$ORCH" run --project "$PROJECT" --video "成片.mp4" --declaration a
 
 ## 安装方式
 
-上面四个草稿 Skill 请按[三平台安装步骤](#手动安装)一起复制。以下是其他创作技能的安装方式。
+上面四个草稿 Skill 推荐[一键安装](#一键安装)。以下是其他创作技能的安装方式。
 
 `local-tts` 需要单独准备本地后端、推理依赖和模型，请参阅 [local-tts 安装指南](skills/local-tts/install-guide.md)。也可以将以下提示发送给支持本地技能和命令的 Agent：
 

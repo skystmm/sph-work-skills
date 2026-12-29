@@ -37,6 +37,8 @@ description: 一键编排小红书、抖音、微信视频号的多平台视频�
 
 把 `SKILL_DIR` 设为本文件所在目录，`PROJECT` 设为工程目录。下例适用于含 AI 的视频。默认仅离线 `plan`。如需指定版本，两条命令使用相同的 `--video`。限定平台或补跑用 `--only xhs douyin` 等参数。
 
+**一键安装环境**。优先检查本机[安装器](https://github.com/skystmm/sph-work-skills#一键安装)生成的启动器。Windows 使用 `& "$env:LOCALAPPDATA\sph-drafts\drafts.cmd" plan --project $PROJECT --video $VIDEO --declaration ai`，macOS 使用 `"$HOME/.local/share/sph-drafts/drafts" plan --project "$PROJECT" --video "$VIDEO" --declaration ai`。使用实际的工程路径、定稿相对路径和声明。自定义运行目录按安装结果替换。授权后沿用同一入口和参数，按下文替换动作。手动安装见下方命令。
+
 **Windows PowerShell** 按[安装说明](https://github.com/skystmm/sph-work-skills#windows-powershell)设置 `$Python` 和 `PATH`，将 `$SKILL_DIR` 指向本文件所在目录，`$PROJECT` 指向工程绝对路径。文本和 JSON 使用 UTF-8。检查网页时用 `opencli.cmd`，截图存入 `$env:TEMP` 下的私有临时目录。
 
 ```powershell

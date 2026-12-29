@@ -7,6 +7,7 @@ if [[ $# -eq 0 && -t 0 ]]; then
 fi
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
 check=0
+needs_browser=1
 for arg in "$@"; do
   case "$arg" in --check|--help|-h) check=1 ;; esac
 done
@@ -19,6 +20,18 @@ for candidate in python3 python3.12 /opt/homebrew/opt/python@3.12/bin/python3.12
     break
   fi
 done
+if [[ -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" || -x "$HOME/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ]]; then
+  needs_browser=0
+fi
+if [[ "$check" == 0 && ( -z "$python_bin" || "$needs_browser" == 1 ) ]] && ! command -v brew >/dev/null; then
+  echo 'Python or Chrome is missing. Homebrew can install the missing tools.'
+  echo 'Homebrew installer: https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh'
+  if [[ -t 0 ]] && read -r -p "Install Homebrew first? [y/N] " answer && [[ "$answer" =~ ^[Yy]$ ]]; then
+    installer=$(/usr/bin/curl -q -fsSL --proto '=https' https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)
+    /bin/bash -c "$installer"
+    hash -r
+  fi
+fi
 if [[ -z "$python_bin" ]]; then
   if [[ "$check" == 1 ]]; then echo 'Missing Python 3.10+ with venv and pip.'; exit 1; fi
   if ! command -v brew >/dev/null; then

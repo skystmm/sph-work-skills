@@ -124,6 +124,11 @@ def dependencies(home, args):
     ffname = 'ffmpeg.exe' if WIN else 'ffmpeg'
     ff = home/'bin'/ffname
     system_ff = shutil.which(ffname)
+    if system_ff:
+        try:
+            output(system_ff, '-version')
+        except (OSError, subprocess.SubprocessError):
+            system_ff = None
     if not args.local_tools and system_ff and not ff.exists():
         ff = Path(system_ff)
     if not ff.exists():
@@ -248,10 +253,21 @@ def main():
             args.target = list(TARGETS)[int(selection)-1]
         else:
             parser.error('Specify --target or --skills-dir')
+    if args.target == 'codex':
+        current = Path.home()/'.agents/skills'
+        legacy = Path(os.environ.get('CODEX_HOME', Path.home()/'.codex'))/'skills'
+        if any((legacy/name).exists() for name in NAMES) and not any((current/name).exists() for name in NAMES):
+            args.skills_dir = legacy
     dest = (args.skills_dir or Path.home()/TARGETS[args.target]/'skills').expanduser().resolve()
     print('技能目录', dest, '\n运行环境', home, flush=True)
     require(sys.version_info >= (3,10), '需要 Python 3.10+')
     require(home != dest and not home.is_relative_to(dest) and not dest.is_relative_to(home), '请将技能和运行环境分开放置')
+    for filename in (LAUNCH, 'draft_launcher.py', 'drafts.json', 'venv', 'node_modules', 'bin'):
+        path = home/filename
+        require(not path.is_symlink() and path.resolve() == path, f'运行环境包含链接 {path}')
+    if not previous:
+        require(not any((home/name).exists() for name in (LAUNCH, 'draft_launcher.py')),
+                '已有同名启动文件，请选择独立的 --home 目录')
     new, old = inspect_skills(dest, previous, args)
     if previous.get('local_tools'):
         args.local_tools = True
@@ -263,6 +279,8 @@ def main():
     py, cfg = dependencies(home, args)
     cfg.update(skills=str(dest), files=new, local_tools=args.local_tools)
     if args.check:
+        require((home/'draft_launcher.py').read_bytes() == (ROOT/'scripts/draft_launcher.py').read_bytes(),
+                '启动脚本版本不匹配，请重新安装')
         require(previous == cfg, '运行环境已变化，请重新运行安装程序')
         verify(py, dest)
     else:

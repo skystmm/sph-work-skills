@@ -3,10 +3,29 @@ from pathlib import Path
 import os
 import subprocess
 import tempfile
+import sys
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 WIN = os.name == 'nt'
 installer = ROOT / ('install-drafts.cmd' if WIN else 'install-drafts.command')
+
+
+def rollback_test(home, skills, local):
+    sys.path.insert(0, str(ROOT/'scripts'))
+    import install_drafts as installer_module
+    old = {name: installer_module.fingerprint(skills/name) for name in installer_module.NAMES}
+    new = {name: installer_module.fingerprint(ROOT/'skills'/name) for name in installer_module.NAMES}
+    saved = local.read_bytes()
+    with patch.object(installer_module, 'verify', side_effect=RuntimeError('simulated failure')):
+        try:
+            installer_module.install(home, skills, new, old, {}, sys.executable)
+        except RuntimeError as error:
+            assert str(error) == 'simulated failure'
+        else:
+            raise AssertionError('Expected verification failure')
+    assert saved == local.read_bytes()
+    assert all(installer_module.fingerprint(skills/name) == old[name] for name in old)
 
 
 def main():
@@ -36,9 +55,10 @@ def main():
         local.write_bytes(original + b'\nlocal edit\n')
         install(success=False)
         assert local.read_bytes().endswith(b'local edit\n')
+        rollback_test(home, skills, local)
         install('--backup')
         assert local.read_bytes() == original
-        backup = next(base.glob('sph-drafts-backup-*'))
+        backup = next(p for p in base.glob('sph-drafts-backup-*') if (p/local.relative_to(skills)).is_file())
         assert (backup/local.relative_to(skills)).read_bytes().endswith(b'local edit\n')
         print('Install, check, rerun, launchers and local edit protection passed.')
 
