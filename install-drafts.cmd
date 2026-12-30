@@ -5,6 +5,8 @@ set "RESULT=1"
 set "CHECKONLY="
 for %%A in (%*) do (
   if /i "%%~A"=="--check" set "CHECKONLY=1"
+  if /i "%%~A"=="--check-update" set "CHECKONLY=1"
+  if /i "%%~A"=="--check-updates" set "CHECKONLY=1"
   if /i "%%~A"=="--help" set "CHECKONLY=1"
   if /i "%%~A"=="-h" set "CHECKONLY=1"
 )

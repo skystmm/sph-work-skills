@@ -11,7 +11,7 @@ import subprocess
 import zipfile
 
 SKILLS = ('video-draft-orchestrator', 'xiaohongshu-draft', 'douyin-draft', 'wechat-channels-draft')
-ENTRY = ('install-drafts.cmd', 'install-drafts.command', 'scripts/install_drafts.py', 'scripts/draft_launcher.py')
+ENTRY = ('install-drafts.cmd', 'install-drafts.command', 'scripts/install_drafts.py', 'scripts/draft_launcher.py', 'scripts/draft_update.py')
 GUIDE = 'packaging/video-drafts/README.md'
 INPUTS = (*ENTRY, GUIDE, *('skills/' + name for name in SKILLS))
 PREFIX = 'video-drafts-v'
@@ -62,6 +62,10 @@ def members(ref, tag):
                     re.fullmatch(r'SKILL\.md|agents/openai\.yaml|scripts/[\w-]+\.(py|js)|references/[\w-]+\.md',
                                  '/'.join(parts[2:])), 'Review new package file: '+name)
         data = call('git', 'cat-file', 'blob', oid)
+        if name == 'scripts/draft_update.py':
+            marker = b"BUNDLE_VERSION = ''"
+            require(data.count(marker) == 1, 'Missing installer version marker')
+            data = data.replace(marker, f"BUNDLE_VERSION = '{tag[len(PREFIX):]}'".encode())
         if name == GUIDE:
             name = 'README.md'
             require(data.count(b'@VERSION@') == 1, 'Expected a single guide version marker')

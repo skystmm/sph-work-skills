@@ -57,7 +57,7 @@
 | Windows | [install-drafts.cmd](install-drafts.cmd) | `.\install-drafts.cmd --target codex` |
 | macOS | [install-drafts.command](install-drafts.command) | `bash ./install-drafts.command --target codex` |
 
-双击后输入 `1` 选择 WorkBuddy、`2` 选择 Codex、`3` 选择 CodeBuddy Code。看到四个「通过」后，重新加载技能或新建会话。macOS 若无法直接打开，核对脚本来源和内容后在解压目录使用上表的 Bash 命令。首次安装需要网络，系统可能要求确认软件安装。
+首次双击后输入 `1` 选择 WorkBuddy、`2` 选择 Codex、`3` 选择 CodeBuddy Code。看到四个「通过」后，重新加载技能或新建会话。macOS 若无法直接打开，核对脚本来源和内容后在解压目录使用上表的 Bash 命令。首次安装需要网络，系统可能要求确认软件安装。
 
 | 检查项 | 自动处理方式 |
 | --- | --- |
@@ -91,9 +91,24 @@ DRAFTS="$HOME/.local/share/sph-drafts/drafts"
 
 准备好[三端素材](#准备素材)后，也可以直接[让助手预检并存草稿](#先预检再存草稿)。只检查一个平台时，在 `plan` 前加 `xhs`、`douyin` 或 `channels`。已有多份成片时始终用 `--video` 指定定稿。需要实际暂存时，核对素材和账号后将 `plan` 换成 `run`，末尾增加 `--execute`，按交互提示核验。单平台入口按各自的 `SKILL.md` 逐项执行。
 
-#### 复查与更新
+#### 检查更新与一键升级
 
-在独立安装包的解压目录用 `.\install-drafts.cmd --check` 或 `bash ./install-drafts.command --check` 复查。换版本时重新下载、解压并选择原目标。相同文件会跳过，受管理且没有本地更改的旧版会备份后更新。发现不同的手动安装版本或本地改动时默认停止，先检查差异。
+**旧设备首次迁移**。v1.0.0 和 v1.0.1 还没有升级入口。先下载上面的新版 ZIP，解压并运行一次安装器。已有安装记录时按回车沿用原位置。自定义运行目录请沿用原来的 `--home`。以后可以删除解压目录。
+
+**日常升级**。在运行目录双击下方升级入口，就会检查 GitHub 上的三平台草稿正式版，有新版才下载、校验并安装。升级完成后重新加载 Skill 或新建会话。每台设备各自执行，不传输账号、浏览器会话或视频草稿。
+
+| 系统 | 双击升级入口 | 仅查版本 | 立即升级 |
+| --- | --- | --- | --- |
+| Windows PowerShell | `%LOCALAPPDATA%\sph-drafts\upgrade-drafts.cmd` | `& "$env:LOCALAPPDATA\sph-drafts\drafts.cmd" check-update` | `& "$env:LOCALAPPDATA\sph-drafts\drafts.cmd" upgrade` |
+| macOS | `~/.local/share/sph-drafts/upgrade-drafts.command` | `"$HOME/.local/share/sph-drafts/drafts" check-update` | `"$HOME/.local/share/sph-drafts/drafts" upgrade` |
+
+- 打开新版安装器会自动检查更新。发现有比手上安装包更新的正式版时，按回车确认下载。普通安装遇到网络不可用时会继续使用本地包。日常草稿操作和离线预检不查版本。
+- 在解压目录也可以给安装命令加 `--check-update` 只查版本，或加 `--upgrade` 按原位置升级。用 `--no-update-check` 跳过本次版本查询。该选项不会阻止安装缺失依赖时联网。
+- 升级前核对 GitHub 附件摘要和同名 SHA-256 文件。校验失败、发现本地修改或安装包版本过旧时停止。修改过的 Skill 先自行核对差异，确需备份再替换时由安装器执行 `--upgrade --backup`。已安装相同或更高版本时升级命令直接返回。
+
+#### 复查与安装选项
+
+在独立安装包的解压目录用 `.\install-drafts.cmd --check` 或 `bash ./install-drafts.command --check` 复查。请使用与安装版本一致的包做本地复查。相同文件会跳过，受管理且没有本地更改的旧版会备份后更新。发现不同的手动安装版本或本地改动时默认停止，先检查差异。
 
 | 参数 | 用途 |
 | --- | --- |
@@ -108,7 +123,7 @@ DRAFTS="$HOME/.local/share/sph-drafts/drafts"
 
 #### 自动发布
 
-合并到主分支的四个草稿 Skill、安装入口、安装和启动脚本、独立包内的中文说明有变动时，[发布流程](https://github.com/skystmm/sph-work-skills/actions/workflows/install-drafts.yml)会递增版本号末位，生成 ZIP 和 SHA-256 校验文件。Windows 和 macOS 会分别解压同一个 ZIP，验证安装、重复运行、本地修改保护与回滚。三端离线预检通过后才发布。GitHub 附件校验通过后，机器人只更新上面的三个链接和包大小。
+合并到主分支的四个草稿 Skill、安装入口、安装和启动脚本、独立包内的中文说明有变动时，[发布流程](https://github.com/skystmm/sph-work-skills/actions/workflows/install-drafts.yml)会递增版本号末位，生成 ZIP 和 SHA-256 校验文件。Windows 和 macOS 会分别解压同一个 ZIP，验证安装、升级、重复运行、本地修改保护与回滚。三端离线预检通过后才发布。GitHub 附件校验通过后，机器人只更新上面的三个链接和包大小。
 
 维护者可在 Actions 的 **Draft installers and release** 页面选择主分支并点击 **Run workflow** 重新检查。默认使用 Intel Mac（macOS 15），手动运行时也可选择 Apple 芯片的 macOS 环境。安装包内容没变时复用已发布版本，补齐缺失的 README 更新。单独修改仓库 README 或其他 Skill 不会发布。新增文件类型时，请同时核对[打包清单](packaging/video-drafts/release.py)。
 

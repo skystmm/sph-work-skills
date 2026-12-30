@@ -1,6 +1,8 @@
 """Real install in a temporary user directory. Downloads packages, never opens Chrome."""
 from pathlib import Path
 import os
+import hashlib
+import json
 import subprocess
 import tempfile
 import sys
@@ -28,6 +30,36 @@ def rollback_test(home, skills, local):
     assert all(installer_module.fingerprint(skills/name) == old[name] for name in old)
 
 
+def upgrade_test(home, skills, entry, local):
+    # Use this exact pre-release ZIP as a simulated remote response on both systems.
+    sys.path.insert(0, str(ROOT/'scripts'))
+    import draft_update as update
+    tag = ROOT.name
+    archive = Path.cwd()/'dist'/(tag+'.zip')
+    blobs = [archive, archive.with_name(archive.name+'.sha256')]
+    prefix = f'https://github.com/{update.REPO}/releases/download/{tag}/'
+    fake = dict(tag_name=tag, assets=[dict(name=p.name, size=p.stat().st_size,
+                state='uploaded', browser_download_url=prefix+p.name,
+                digest='sha256:'+hashlib.sha256(p.read_bytes()).hexdigest()) for p in blobs])
+    state = home/'drafts.json'
+    cfg = json.loads(state.read_text(encoding='utf8'))
+    assert cfg['version'] == update.BUNDLE_VERSION == tag[len(update.PREFIX):]
+    assert (home/('upgrade-drafts.cmd' if WIN else 'upgrade-drafts.command')).is_file()
+    assert subprocess.check_output([entry, '--version'], text=True).strip() == cfg['version']
+    original = local.read_bytes()
+    local.write_bytes(original+b'older managed content')
+    old = dict(cfg, version='0.0.1', files=json.loads(json.dumps(cfg['files'])))
+    old['files'][local.parent.name]['SKILL.md'] = hashlib.sha256(local.read_bytes()).hexdigest()
+    state.write_text(json.dumps(old), encoding='utf8')
+    with patch.object(update, 'fetch', side_effect=[blobs[1].read_bytes(), archive.read_bytes()]):
+        update.upgrade(fake, home, skills, old, ['--skip-chrome'])
+    assert local.read_bytes() == original
+    assert json.loads(state.read_text(encoding='utf8')) == cfg
+    with patch.object(update, 'fetch', side_effect=AssertionError('duplicate download')):
+        update.upgrade(fake, home, skills, cfg, [])
+    print('Upgrade from old managed files and repeat without downloading passed.')
+
+
 def main():
     # The native entry points also select UTF-8 when invoking the installer.
     for stream in (sys.stdout, sys.stderr):
@@ -41,7 +73,8 @@ def main():
         cmd = [installer, '--skills-dir', skills, '--home', home, '--skip-chrome', '--local-tools']
 
         def install(*args, success=True):
-            result = subprocess.run([*cmd, *args], stdin=subprocess.DEVNULL)
+            extra = [] if '--check' in args else ['--no-update-check']
+            result = subprocess.run([*cmd, *args, *extra], stdin=subprocess.DEVNULL)
             assert (result.returncode == 0) == success, f'Unexpected result {result.returncode} {args}'
 
         install('--check', success=False)
@@ -55,6 +88,8 @@ def main():
         assert all(p.stat().st_mtime_ns == stamp for p,stamp in before.items())
         for args in ([], ['xhs'], ['douyin'], ['channels']):
             subprocess.run([entry, *args, '--help'], cwd=base, check=True, stdout=subprocess.DEVNULL)
+        if os.getenv('DRAFT_PACKAGE'):
+            upgrade_test(home, skills, entry, docs[0])
         local = docs[0]
         original = local.read_bytes()
         local.write_bytes(original + b'\nlocal edit\n')
@@ -63,8 +98,8 @@ def main():
         rollback_test(home, skills, local)
         install('--backup')
         assert local.read_bytes() == original
-        backup = next(p for p in base.glob('sph-drafts-backup-*') if (p/local.relative_to(skills)).is_file())
-        assert (backup/local.relative_to(skills)).read_bytes().endswith(b'local edit\n')
+        backups = [p/local.relative_to(skills) for p in base.glob('sph-drafts-backup-*')]
+        assert any(p.is_file() and p.read_bytes().endswith(b'local edit\n') for p in backups)
         print('Install, check, rerun, launchers and local edit protection passed.')
 
 

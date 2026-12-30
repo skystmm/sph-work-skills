@@ -10,9 +10,12 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT/'scripts'))  # entry points use Python isolated mode
+import draft_update as updates
 WIN = os.name == 'nt'
 DEFAULT_HOME = (Path(os.environ['LOCALAPPDATA']) if WIN else Path.home()/'.local/share')/'sph-drafts'
-NAMES = ('video-draft-orchestrator', 'xiaohongshu-draft', 'douyin-draft', 'wechat-channels-draft')
+NAMES = updates.SKILLS
+UPGRADE = 'upgrade-drafts.cmd' if WIN else 'upgrade-drafts.command'
 TARGETS = {'workbuddy': '.workbuddy', 'codex': '.agents', 'codebuddy': '.codebuddy'}
 VERSION = '2.0.3'
 LAUNCH = 'drafts.cmd' if WIN else 'drafts'
@@ -182,13 +185,34 @@ def verify(py, dest):
         print('通过', name)
 
 
+def upgrade_wrapper():
+    if WIN:
+        return ('@echo off\r\ncall "%~dp0drafts.cmd" upgrade\r\nset "RESULT=%errorlevel%"\r\n'
+                'pause\r\nexit /b %RESULT%\r\n')
+    return ('#!/bin/bash\nbase="$(cd "$(dirname "$0")" && pwd)" || exit 1\n'
+            '"$base/drafts" upgrade\nrc=$?\nif [[ -t 0 ]]; then read -r -p "Press Return to close..." _; fi\nexit "$rc"\n')
+
+
+def atomic_write(path, data, mode):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        tmp.write(data)
+    src = Path(tmp.name)
+    try:
+        src.chmod(mode)
+        src.replace(path)
+    finally:
+        src.unlink(missing_ok=True)
+
+
 def install(home, dest, new, old, cfg, py):
     dest.mkdir(parents=True, exist_ok=True)
     wrapper = ('@echo off\r\n"%~dp0venv\\Scripts\\python.exe" -I -B -X utf8 "%~dp0draft_launcher.py" %*\r\nexit /b %errorlevel%\r\n'
                if WIN else '#!/bin/bash\nset -eu\nbase="$(cd "$(dirname "$0")" && pwd)"\nexec "$base/venv/bin/python" -I -B -X utf8 "$base/draft_launcher.py" "$@"\n')
-    files = {LAUNCH: wrapper.encode(), 'draft_launcher.py': (ROOT/'scripts/draft_launcher.py').read_bytes(),
+    files = {LAUNCH: wrapper.encode(), UPGRADE: upgrade_wrapper().encode(),
+             'draft_update.py': (ROOT/'scripts/draft_update.py').read_bytes(),
+             'draft_launcher.py': (ROOT/'scripts/draft_launcher.py').read_bytes(),
              'drafts.json': json.dumps(cfg, ensure_ascii=False, indent=2).encode()}
-    staged, backups = {}, {}
+    staged, backups, originals = {}, {}, {}
     with tempfile.TemporaryDirectory(dir=dest, prefix='.sph-stage-') as temp:
         for name in NAMES:
             if old[name] == new[name]:
@@ -216,16 +240,21 @@ def install(home, dest, new, old, cfg, py):
                 path = home/filename
                 if path.is_file() and path.read_bytes() == data:
                     continue
-                with tempfile.NamedTemporaryFile(dir=home, delete=False) as tmp:
-                    tmp.write(data)
-                if filename == LAUNCH:
-                    Path(tmp.name).chmod(0o755)
-                Path(tmp.name).replace(path)
+                saved = (path.read_bytes(), path.stat().st_mode & 0o777) if path.exists() else None
+                atomic_write(path, data, 0o755 if filename in (LAUNCH, UPGRADE) else 0o600)
+                originals[path] = saved
+            output(py, '-I', '-B', home/'draft_launcher.py', '--help')
+            require(json.loads((home/'drafts.json').read_text(encoding='utf-8')) == cfg, '安装记录校验失败')
         except BaseException:
             for name in reversed(moved):
                 (dest/name).rename(staged[name])
             for name, path in backups.items():
                 path.rename(dest/name)
+            for path, original in reversed(originals.items()):
+                if original is None:
+                    path.unlink(missing_ok=True)
+                else:
+                    atomic_write(path, *original)
             raise
     print('更新目录数', len(staged))
 
@@ -236,7 +265,11 @@ def main():
     target.add_argument('--target', choices=TARGETS)
     target.add_argument('--skills-dir', type=Path)
     parser.add_argument('--home', type=Path, default=DEFAULT_HOME)
-    parser.add_argument('--check', action='store_true', help='Only verify the installation')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--check-update', '--check-updates', action='store_true', help='Compare with GitHub without installing')
+    mode.add_argument('--upgrade', action='store_true', help='Upgrade the existing installation from GitHub')
+    mode.add_argument('--no-update-check', action='store_true', help='Install the local package without checking GitHub')
+    mode.add_argument('--check', action='store_true', help='Only verify the installation')
     parser.add_argument('--backup', action='store_true', help='Back up and replace conflicting skill directories')
     parser.add_argument('--skip-chrome', action='store_true', help='Skip Chrome for offline use')
     parser.add_argument('--local-tools', action='store_true', help='Use private Node.js and FFmpeg even if available globally')
@@ -244,13 +277,34 @@ def main():
     home = args.home.expanduser().resolve()
     state = home/'drafts.json'
     previous = json.loads(state.read_text(encoding='utf8')) if state.exists() else {}
+    if args.check_update or args.upgrade:
+        if args.upgrade:
+            require(previous and not (args.target or args.skills_dir),
+                    '升级沿用原安装位置，请指定已安装的 --home。首次安装请运行普通安装命令。')
+        info = updates.latest()
+        updates.report(info, previous)
+        if args.upgrade:
+            flags = ['--skip-chrome'] if args.skip_chrome or previous.get('skip_chrome') else []
+            if args.backup:
+                flags.append('--backup')
+            if args.local_tools:
+                flags.append('--local-tools')
+            updates.upgrade(info, home, Path(previous['skills']), previous, flags)
+        return
     if not (args.target or args.skills_dir):
         if args.check and previous:
             args.skills_dir = Path(previous['skills'])
         elif sys.stdin.isatty():
-            selection = input('1 WorkBuddy    2 Codex    3 CodeBuddy Code\n请选择安装位置 [1] ').strip() or '1'
-            require(selection in ('1','2','3'), '安装位置无效')
-            args.target = list(TARGETS)[int(selection)-1]
+            default = '1'
+            if previous:
+                print('回车沿用原安装位置', previous['skills'])
+                default = ''
+            selection = input('1 WorkBuddy    2 Codex    3 CodeBuddy Code\n请选择安装位置 ['+default+'] ').strip() or default
+            if not selection:
+                args.skills_dir = Path(previous['skills'])
+            else:
+                require(selection in ('1','2','3'), '安装位置无效')
+                args.target = list(TARGETS)[int(selection)-1]
         else:
             parser.error('Specify --target or --skills-dir')
     if args.target == 'codex':
@@ -262,12 +316,33 @@ def main():
     print('技能目录', dest, '\n运行环境', home, flush=True)
     require(sys.version_info >= (3,10), '需要 Python 3.10+')
     require(home != dest and not home.is_relative_to(dest) and not dest.is_relative_to(home), '请将技能和运行环境分开放置')
-    for filename in (LAUNCH, 'draft_launcher.py', 'drafts.json', 'venv', 'node_modules', 'bin'):
+    for filename in (LAUNCH, UPGRADE, 'draft_update.py', 'draft_launcher.py', 'drafts.json', 'venv', 'node_modules', 'bin'):
         path = home/filename
         require(not path.is_symlink() and path.resolve() == path, f'运行环境包含链接 {path}')
     if not previous:
-        require(not any((home/name).exists() for name in (LAUNCH, 'draft_launcher.py')),
+        require(not any((home/name).exists() for name in (LAUNCH, UPGRADE, 'draft_update.py', 'draft_launcher.py')),
                 '已有同名启动文件，请选择独立的 --home 目录')
+    same = previous.get('skills') == str(dest)
+    if same:
+        args.skip_chrome = args.skip_chrome or previous.get('skip_chrome', False)
+    bundle = updates.BUNDLE_VERSION
+    if not args.check and not args.no_update_check:
+        try:
+            info = updates.latest()
+            remote = updates.report(info, previous)
+        except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+            print('暂时无法检查更新，继续使用本地安装包。', exc)
+        else:
+            if bundle and updates.version(remote) > updates.version(bundle):
+                print('有新版本可用。')
+                if sys.stdin.isatty() and input('下载并安装最新正式版？[Y/n] ').strip().lower() in ('', 'y', 'yes'):
+                    flags = [key for key, enabled in (('--backup', args.backup), ('--skip-chrome', args.skip_chrome),
+                                                      ('--local-tools', args.local_tools)) if enabled]
+                    updates.upgrade(info, home, dest, previous if same else {}, flags)
+                    return
+    if previous.get('version') and bundle:
+        require(updates.version(bundle) >= updates.version(previous['version']),
+                '本地包比已安装的版本旧，已阻止降级。请用已安装的升级入口。')
     new, old = inspect_skills(dest, previous, args)
     if previous.get('local_tools'):
         args.local_tools = True
@@ -277,8 +352,10 @@ def main():
         home.mkdir(parents=True, exist_ok=True)
     check_browser(args)
     py, cfg = dependencies(home, args)
-    cfg.update(skills=str(dest), files=new, local_tools=args.local_tools)
+    cfg.update(skills=str(dest), files=new, local_tools=args.local_tools, skip_chrome=args.skip_chrome, version=bundle)
     if args.check:
+        require((home/UPGRADE).is_file() and (home/'draft_update.py').read_bytes() == (ROOT/'scripts/draft_update.py').read_bytes(),
+                '升级入口缺失或版本不匹配，请使用同版本安装包复查')
         require((home/'draft_launcher.py').read_bytes() == (ROOT/'scripts/draft_launcher.py').read_bytes(),
                 '启动脚本版本不匹配，请重新安装')
         require(previous == cfg, '运行环境已变化，请重新运行安装程序')
@@ -287,6 +364,7 @@ def main():
         install(home, dest, new, old, cfg, py)
     require((home/LAUNCH).is_file(), '找不到启动入口')
     output(py, '-I', '-B', home/'draft_launcher.py', '--help')
+    print('安装版本', bundle or '源码版', '一键升级入口', home/UPGRADE)
     print('检查完成。请重新加载 Skill。运行入口', home/LAUNCH)
     print('网页操作前请在 Chrome 中启用 OpenCLI 扩展，再用上面的入口运行 doctor。')
     print(EXTENSION)

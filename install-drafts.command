@@ -9,7 +9,10 @@ export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
 check=0
 needs_browser=1
 for arg in "$@"; do
-  case "$arg" in --check|--help|-h) check=1 ;; esac
+  case "$arg" in
+    --check|--check-update|--check-updates|--help|-h) check=1 ;;
+    --skip-chrome|--upgrade) needs_browser=0 ;;
+  esac
 done
 python_bin=""
 for candidate in python3 python3.12 /opt/homebrew/opt/python@3.12/bin/python3.12 /usr/local/opt/python@3.12/bin/python3.12; do
